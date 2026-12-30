@@ -36,9 +36,9 @@ async def main():
     # we will comment them out or assume they exist.
     # To follow the plan, I will create basic init files next so we can import them.
     from handlers import users_router, groups_router, admin_router
+    dp.include_router(admin_router)
     dp.include_router(users_router)
     dp.include_router(groups_router)
-    dp.include_router(admin_router)
 
     # Scheduler
     setup_scheduler(bot)

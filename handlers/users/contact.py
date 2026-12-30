@@ -24,7 +24,7 @@ async def get_admin_ids(session: AsyncSession) -> set[int]:
     return set(result.scalars().all())
 
 
-@router.message(F.chat.type == "private")
+@router.message(F.chat.type == "private", ~F.text.startswith("/"))
 async def relay_user_message(message: types.Message, session: AsyncSession):
     sender = message.from_user
     if sender is None:
