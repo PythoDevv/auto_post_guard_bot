@@ -7,7 +7,6 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from config import ADMINS
 from database.models import User
 
 logger = logging.getLogger(__name__)
@@ -15,8 +14,13 @@ router = Router()
 
 
 async def get_admin_ids(session: AsyncSession) -> set[int]:
-    result = await session.execute(select(User.telegram_id).where(User.is_admin == 1))
-    return set(result.scalars().all()) | set(ADMINS)
+    result = await session.execute(
+        select(User.telegram_id).where(
+            ((User.is_admin == 1) | (User.is_superadmin == 1))
+            & (User.receives_user_messages == 1)
+        )
+    )
+    return set(result.scalars().all())
 
 
 @router.message(F.chat.type == "private")
@@ -30,7 +34,7 @@ async def relay_user_message(message: types.Message, session: AsyncSession):
     )
     user = user_result.scalars().first()
 
-    if sender.id in ADMINS or (user and user.is_admin == 1):
+    if user and (user.is_admin == 1 or user.is_superadmin == 1):
         raise SkipHandler
 
     if user is None:
@@ -46,6 +50,14 @@ async def relay_user_message(message: types.Message, session: AsyncSession):
         user.username = sender.username
     await session.commit()
 
+    admin_ids = await get_admin_ids(session)
+    if not admin_ids:
+        await message.answer(
+            "Hozircha foydalanuvchi xabarlarini qabul qiladigan admin tanlanmagan. "
+            "Iltimos, keyinroq qayta urinib ko'ring."
+        )
+        return
+
     username = f"@{sender.username}" if sender.username else "-"
     reply_markup = InlineKeyboardMarkup(
         inline_keyboard=[[
@@ -55,8 +67,6 @@ async def relay_user_message(message: types.Message, session: AsyncSession):
             )
         ]]
     )
-    admin_ids = await get_admin_ids(session)
-
     for admin_id in admin_ids:
         try:
             await message.bot.send_message(

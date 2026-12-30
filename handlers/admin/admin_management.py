@@ -18,7 +18,7 @@ async def check_admin_permission(user_id: int, session: AsyncSession) -> bool:
     res = await session.execute(stmt)
     user = res.scalars().first()
     
-    if user and user.is_admin == 1:
+    if user and (user.is_admin == 1 or user.is_superadmin == 1):
         return True
     return False
 
@@ -39,19 +39,82 @@ async def list_admins(callback: types.CallbackQuery, session: AsyncSession):
 
     # We list users who are strictly is_admin=1 in DB. 
     # ADMINS in .env might not be in DB or have is_admin=0 (though logic tries to sync).
-    stmt = select(User).where(User.is_admin == 1)
+    stmt = select(User).where((User.is_admin == 1) | (User.is_superadmin == 1))
     res = await session.execute(stmt)
     admins = res.scalars().all()
     
     text = "Bot Adminlari:\n"
     for admin in admins:
-        text += f"- {admin.full_name} (ID: {admin.telegram_id})\n"
+        role = "Superadmin" if admin.is_superadmin == 1 else "Admin"
+        text += f"- {admin.full_name} — {role} (ID: {admin.telegram_id})\n"
     
     # Also list ENV admins if not in DB list?
     # User asked for "list admins". 
     # Let's just stick to DB admins as they are the managed ones.
         
     await callback.message.edit_text(text, reply_markup=admin_kbs.back_to_admin_management())
+
+
+async def show_user_message_admins(callback: types.CallbackQuery, session: AsyncSession):
+    stmt = select(User).where((User.is_admin == 1) | (User.is_superadmin == 1))
+    result = await session.execute(stmt)
+    admins = result.scalars().all()
+    if not admins:
+        text = "Adminlar topilmadi."
+    else:
+        selected_count = sum(admin.receives_user_messages == 1 for admin in admins)
+        selection_status = (
+            f"Tanlangan adminlar: {selected_count}."
+            if selected_count
+            else "Hozircha hech kim tanlanmagan."
+        )
+        text = (
+            "Foydalanuvchi xabarlari kimlarga borishini tanlang.\n"
+            "✅ — xabar oladi, ❌ — olmaydi.\n"
+            f"{selection_status}"
+        )
+    await callback.message.edit_text(
+        text,
+        reply_markup=admin_kbs.user_message_admins_keyboard(admins),
+    )
+
+
+@router.callback_query(F.data == "user_message_admins")
+async def user_message_admins_menu(callback: types.CallbackQuery, session: AsyncSession):
+    if not await check_admin_permission(callback.from_user.id, session):
+        await callback.answer("Ruxsat yo'q.", show_alert=True)
+        return
+    await show_user_message_admins(callback, session)
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("toggle_message_admin:"))
+async def toggle_user_message_admin(callback: types.CallbackQuery, session: AsyncSession):
+    if not await check_admin_permission(callback.from_user.id, session):
+        await callback.answer("Ruxsat yo'q.", show_alert=True)
+        return
+
+    try:
+        target_id = int(callback.data.split(":", 1)[1])
+    except (AttributeError, ValueError):
+        await callback.answer("Admin IDsi noto'g'ri.", show_alert=True)
+        return
+
+    result = await session.execute(
+        select(User).where(User.telegram_id == target_id)
+    )
+    admin = result.scalars().first()
+    if not admin or not (admin.is_admin == 1 or admin.is_superadmin == 1):
+        await callback.answer("Admin topilmadi.", show_alert=True)
+        return
+
+    admin.receives_user_messages = 0 if admin.receives_user_messages == 1 else 1
+    await session.commit()
+    await show_user_message_admins(callback, session)
+    await callback.answer(
+        "Xabar qabul qilish sozlamasi yangilandi."
+    )
+
 
 @router.callback_query(F.data == "add_admin")
 async def start_add_admin(callback: types.CallbackQuery, state: FSMContext, session: AsyncSession):
@@ -84,7 +147,7 @@ async def add_admin_handler(message: types.Message, state: FSMContext, session: 
         await message.answer("Foydalanuvchi bazada topilmadi. Ular avval botni ishga tushirishlari kerak.")
         return
 
-    if user.is_admin == 1:
+    if user.is_admin == 1 or user.is_superadmin == 1:
         await message.answer("Foydalanuvchi allaqachon admin.")
     else:
         user.is_admin = 1
@@ -123,10 +186,13 @@ async def remove_admin_handler(message: types.Message, state: FSMContext, sessio
         await message.answer("Foydalanuvchi topilmadi.")
         return
 
-    if user.is_admin == 0:
+    if user.is_superadmin == 1:
+        await message.answer("Superadminni bu paneldan olib tashlab bo'lmaydi.")
+    elif user.is_admin == 0:
         await message.answer("Foydalanuvchi admin emas.")
     else:
         user.is_admin = 0
+        user.receives_user_messages = 0
         await session.commit()
         await message.answer(f"Foydalanuvchi {user.full_name} Adminlikdan olib tashlandi.")
     

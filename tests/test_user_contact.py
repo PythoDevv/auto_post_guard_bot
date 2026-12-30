@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 from aiogram.dispatcher.event.bases import SkipHandler
 
@@ -36,8 +36,7 @@ class TestUserContact(unittest.IsolatedAsyncioTestCase):
             message_id=45,
         )
 
-        with patch("handlers.users.contact.ADMINS", []):
-            await relay_user_message(message, session)
+        await relay_user_message(message, session)
 
         sent = bot.send_message.await_args.kwargs
         self.assertEqual(sent["chat_id"], 111)
@@ -55,16 +54,54 @@ class TestUserContact(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_admin_message_is_not_intercepted_as_user_message(self):
-        session = SimpleNamespace(execute=AsyncMock())
+        admin = User(
+            telegram_id=222,
+            full_name="Admin",
+            is_admin=1,
+        )
+        result = MagicMock()
+        result.scalars.return_value.first.return_value = admin
+        session = SimpleNamespace(execute=AsyncMock(return_value=result))
         message = SimpleNamespace(
-            from_user=SimpleNamespace(id=222),
+            from_user=SimpleNamespace(id=222, full_name="Admin", username=None),
         )
 
-        with patch("handlers.users.contact.ADMINS", [222]):
-            with self.assertRaises(SkipHandler):
-                await relay_user_message(message, session)
+        with self.assertRaises(SkipHandler):
+            await relay_user_message(message, session)
 
-        session.execute.assert_not_awaited()
+        session.execute.assert_awaited_once()
+
+    async def test_user_is_told_when_no_admins_are_selected(self):
+        user = User(
+            telegram_id=222,
+            full_name="Test User",
+            is_admin=0,
+        )
+        user_result = MagicMock()
+        user_result.scalars.return_value.first.return_value = user
+        admins_result = MagicMock()
+        admins_result.scalars.return_value.all.return_value = []
+        session = SimpleNamespace(
+            execute=AsyncMock(side_effect=[user_result, admins_result]),
+            commit=AsyncMock(),
+        )
+        bot = SimpleNamespace(
+            send_message=AsyncMock(),
+            copy_message=AsyncMock(),
+        )
+        message = SimpleNamespace(
+            from_user=SimpleNamespace(id=222, full_name="Test User", username=None),
+            bot=bot,
+            chat=SimpleNamespace(id=222),
+            message_id=45,
+            answer=AsyncMock(),
+        )
+
+        await relay_user_message(message, session)
+
+        message.answer.assert_awaited_once()
+        bot.send_message.assert_not_awaited()
+        bot.copy_message.assert_not_awaited()
 
 
 if __name__ == "__main__":

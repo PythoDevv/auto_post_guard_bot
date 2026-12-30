@@ -10,6 +10,8 @@ class User(Base):
     full_name = Column(String)
     username = Column(String)
     is_admin = Column(Integer, default=0) # 0: User, 1: Admin, etc.
+    is_superadmin = Column(Integer, default=0)
+    receives_user_messages = Column(Integer, default=0)
 
     groups = relationship("Group", back_populates="owner")
 

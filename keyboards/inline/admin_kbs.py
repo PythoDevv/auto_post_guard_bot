@@ -55,6 +55,7 @@ def admin_management_keyboard():
     builder.button(text="Adminlar ro'yxati", callback_data="list_admins")
     builder.button(text="Admin qo'shish", callback_data="add_admin")
     builder.button(text="Admin o'chirish", callback_data="remove_admin")
+    builder.button(text="Xabar qabul qiluvchi adminlar", callback_data="user_message_admins")
     # Back to home/main admin menu if we have one, or just close
     # For now no 'back' to main menu since main menu is context sensitive (groups)
     return builder.as_markup()
@@ -62,4 +63,16 @@ def admin_management_keyboard():
 def back_to_admin_management():
     builder = InlineKeyboardBuilder()
     builder.button(text="Orqaga", callback_data="admin_management")
+    return builder.as_markup()
+
+def user_message_admins_keyboard(admins):
+    builder = InlineKeyboardBuilder()
+    for admin in admins:
+        status = "✅" if admin.receives_user_messages == 1 else "❌"
+        builder.button(
+            text=f"{status} {admin.full_name} (ID: {admin.telegram_id})",
+            callback_data=f"toggle_message_admin:{admin.telegram_id}",
+        )
+    builder.button(text="Orqaga", callback_data="admin_management")
+    builder.adjust(1)
     return builder.as_markup()
