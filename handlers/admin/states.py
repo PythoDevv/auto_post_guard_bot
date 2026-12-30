@@ -26,3 +26,6 @@ class AdminStates(StatesGroup):
     # Admin management
     waiting_for_new_admin_id = State()
     waiting_for_remove_admin_id = State()
+
+    # Replying to user messages
+    replying_to_user = State()

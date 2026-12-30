@@ -56,3 +56,7 @@ python3 bot.py
 - **Admin Management**: 
     - Use `/admin` to access the panel.
     - Superadmins (in `.env`) can Add/Remove/List other admins via the "Admin Management" menu.
+- **User Support**:
+    - Private messages from users are sent to all configured admins (`ADMINS` and database admins).
+    - Each notification shows the sender's name, username (or `-` when unavailable), and Telegram ID.
+    - Admins can use **Javob berish** to reply directly to that user; send `/cancel` to stop replying.
