@@ -29,8 +29,20 @@ async def cmd_admin(message: types.Message, session: AsyncSession, state: FSMCon
     user = user_res.scalars().first()
     
     if not user:
-        await message.answer("Iltimos, avval botni /start buyrug'i bilan ishga tushiring")
-        return
+        if message.from_user.id not in ADMINS:
+            await message.answer("Iltimos, avval botni /start buyrug'i bilan ishga tushiring")
+            return
+
+        user = User(
+            telegram_id=message.from_user.id,
+            full_name=message.from_user.full_name,
+            username=message.from_user.username,
+            is_admin=1,
+            is_superadmin=1,
+            receives_user_messages=0,
+        )
+        session.add(user)
+        await session.commit()
 
     # Fetch groups owned by user
     stmt = select(Group).where(Group.owner_id == user.id)

@@ -7,6 +7,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import ADMINS
 from database.models import User
 
 logger = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ async def relay_user_message(message: types.Message, session: AsyncSession):
     )
     user = user_result.scalars().first()
 
-    if user and (user.is_admin == 1 or user.is_superadmin == 1):
+    if sender.id in ADMINS or (user and (user.is_admin == 1 or user.is_superadmin == 1)):
         raise SkipHandler
 
     if user is None:
