@@ -15,12 +15,15 @@ router = Router()
 
 
 async def get_admin_ids(session: AsyncSession) -> set[int]:
-    result = await session.execute(
-        select(User.telegram_id).where(
-            ((User.is_admin == 1) | (User.is_superadmin == 1))
-            & (User.receives_user_messages == 1)
-        )
+    """Tanlangan adminlar; hech kim tanlanmagan bo'lsa — barcha adminlar."""
+    admins = select(User.telegram_id).where(
+        (User.is_admin == 1) | (User.is_superadmin == 1)
     )
+    result = await session.execute(admins.where(User.receives_user_messages == 1))
+    selected = set(result.scalars().all())
+    if selected:
+        return selected
+    result = await session.execute(admins)
     return set(result.scalars().all())
 
 
@@ -54,7 +57,7 @@ async def relay_user_message(message: types.Message, session: AsyncSession):
     admin_ids = await get_admin_ids(session)
     if not admin_ids:
         await message.answer(
-            "Hozircha foydalanuvchi xabarlarini qabul qiladigan admin tanlanmagan. "
+            "Hozircha xabar qabul qiladigan admin yo'q. "
             "Iltimos, keyinroq qayta urinib ko'ring."
         )
         return
@@ -68,6 +71,7 @@ async def relay_user_message(message: types.Message, session: AsyncSession):
             )
         ]]
     )
+    delivered = False
     for admin_id in admin_ids:
         try:
             await message.bot.send_message(
@@ -94,6 +98,7 @@ async def relay_user_message(message: types.Message, session: AsyncSession):
                 from_chat_id=message.chat.id,
                 message_id=message.message_id,
             )
+            delivered = True
         except TelegramAPIError:
             logger.exception(
                 "Could not copy message %s from user %s to admin %s",
@@ -108,3 +113,11 @@ async def relay_user_message(message: types.Message, session: AsyncSession):
                 )
             except TelegramAPIError:
                 logger.exception("Could not report relay failure to admin %s", admin_id)
+
+    # Albomda har bir rasm uchun alohida javob yubormaymiz
+    if message.media_group_id:
+        return
+    if delivered:
+        await message.answer("✅ Xabaringiz adminga yuborildi.")
+    else:
+        await message.answer("Xabar yuborilmadi. Iltimos, keyinroq qayta urinib ko'ring.")

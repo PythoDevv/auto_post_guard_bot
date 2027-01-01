@@ -34,6 +34,8 @@ class TestUserContact(unittest.IsolatedAsyncioTestCase):
             bot=bot,
             chat=SimpleNamespace(id=222),
             message_id=45,
+            media_group_id=None,
+            answer=AsyncMock(),
         )
 
         await relay_user_message(message, session)
@@ -82,7 +84,7 @@ class TestUserContact(unittest.IsolatedAsyncioTestCase):
         admins_result = MagicMock()
         admins_result.scalars.return_value.all.return_value = []
         session = SimpleNamespace(
-            execute=AsyncMock(side_effect=[user_result, admins_result]),
+            execute=AsyncMock(side_effect=[user_result, admins_result, admins_result]),
             commit=AsyncMock(),
         )
         bot = SimpleNamespace(

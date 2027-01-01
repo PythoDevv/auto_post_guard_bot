@@ -77,7 +77,9 @@ async def back_to_groups_callback(callback: types.CallbackQuery, session: AsyncS
     result = await session.execute(stmt)
     groups = result.scalars().all()
     
-    await callback.message.edit_text("Boshqarish uchun guruhni tanlang:", reply_markup=admin_kbs.groups_keyboard(groups))
+    await callback.message.edit_text("Boshqarish uchun guruhni tanlang:", reply_markup=admin_kbs.groups_keyboard(
+        groups, show_admin_btn=callback.from_user.id in ADMINS or user.is_admin == 1
+    ))
     await state.set_state(AdminStates.waiting_for_group_selection)
 
 @router.callback_query(F.data.startswith("group_"))

@@ -1,11 +1,16 @@
 import os
+import re
 from dotenv import load_dotenv
 
 load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 DEFAULT_ADMIN_IDS = [1710619856, 935795577]
-ENV_ADMIN_IDS = [int(admin_id) for admin_id in os.getenv("ADMINS", "").split(",") if admin_id]
+# Vergul, bo'sh joy, qo'shtirnoq yoki [] bilan yozilsa ham ishlaydi
+ENV_ADMIN_IDS = [
+    int(admin_id)
+    for admin_id in re.findall(r"\d+", f'{os.getenv("ADMINS", "")},{os.getenv("ADMIN_IDS", "")}')
+]
 ADMINS = list(dict.fromkeys(DEFAULT_ADMIN_IDS + ENV_ADMIN_IDS))
 
 # Validates that at least DB_NAME is present, others have defaults or can be set in .env

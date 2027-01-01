@@ -1,7 +1,8 @@
 from aiogram import Router, types, F
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database.models import User
 from handlers.admin.states import AdminStates
@@ -122,7 +123,8 @@ async def start_add_admin(callback: types.CallbackQuery, state: FSMContext, sess
         await callback.answer("Ruxsat yo'q", show_alert=True)
         return
         
-    await callback.message.edit_text("Admin qilish uchun foydalanuvchi Telegram ID sini yuboring.", reply_markup=admin_kbs.cancel_keyboard())
+    await callback.message.edit_text("Admin qilish uchun Telegram ID yoki @username yuboring, "
+        "yoki uning xabarini forward qiling / kontaktini ulashing.", reply_markup=admin_kbs.cancel_keyboard())
     await state.set_state(AdminStates.waiting_for_new_admin_id)
 
 @router.message(AdminStates.waiting_for_new_admin_id)
@@ -133,19 +135,51 @@ async def add_admin_handler(message: types.Message, state: FSMContext, session: 
         await message.answer("Ruxsat yo'q.")
         return
 
-    try:
-        new_admin_id = int(message.text.strip())
-    except ValueError:
-        await message.answer("Noto'g'ri ID. Iltimos raqamli Telegram ID kiriting.")
+    text = (message.text or "").strip()
+    full_name = username = None
+    new_admin_id = None
+    origin = message.forward_origin
+    sender = getattr(origin, "sender_user", None)
+
+    if message.contact:
+        new_admin_id = message.contact.user_id
+        full_name = message.contact.first_name
+    elif sender:
+        new_admin_id = sender.id
+        full_name, username = sender.full_name, sender.username
+    elif not origin and text.isdecimal():
+        new_admin_id = int(text)
+    elif not origin and text.startswith("@"):
+        res = await session.execute(
+            select(User).where(func.lower(User.username) == text[1:].lower())
+        )
+        found = res.scalars().first()
+        if not found:
+            await message.answer(
+                "Bu username bazada yo'q. Telegram ID yuboring yoki u avval botga /start bossin."
+            )
+            return
+        new_admin_id = found.telegram_id
+
+    if not new_admin_id:
+        await message.answer(
+            "ID aniqlanmadi. Telegram ID raqamini yuboring "
+            "(forward qilinsa, profil yopiq bo'lishi mumkin)."
+        )
         return
 
-    stmt = select(User).where(User.telegram_id == new_admin_id)
-    res = await session.execute(stmt)
+    res = await session.execute(select(User).where(User.telegram_id == new_admin_id))
     user = res.scalars().first()
 
     if not user:
-        await message.answer("Foydalanuvchi bazada topilmadi. Ular avval botni ishga tushirishlari kerak.")
-        return
+        user = User(
+            telegram_id=new_admin_id,
+            full_name=full_name or "Admin",
+            username=username,
+            is_admin=0,
+            is_superadmin=0,
+        )
+        session.add(user)
 
     if user.is_admin == 1 or user.is_superadmin == 1:
         await message.answer("Foydalanuvchi allaqachon admin.")
@@ -153,6 +187,13 @@ async def add_admin_handler(message: types.Message, state: FSMContext, session: 
         user.is_admin = 1
         await session.commit()
         await message.answer(f"Foydalanuvchi {user.full_name} Adminga aylantirildi.")
+        try:
+            await message.bot.send_message(new_admin_id, "Siz botga admin qilindingiz. /admin")
+        except TelegramAPIError:
+            await message.answer(
+                "Unga xabar yuborib bo'lmadi: u botga /start bosishi kerak, "
+                "shunda foydalanuvchi xabarlarini ola boshlaydi."
+            )
     
     await state.clear()
     await message.answer("Adminlarni Boshqarish Paneli", reply_markup=admin_kbs.admin_management_keyboard())

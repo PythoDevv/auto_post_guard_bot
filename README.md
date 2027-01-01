@@ -59,7 +59,7 @@ python3 bot.py
     - Admins can add/remove other admins from the "Admin Management" menu without editing `.env`.
 - **Support Message Routing**:
     - Use **Xabar qabul qiluvchi adminlar** in the admin management menu to choose recipients.
-    - No recipients are selected by default; only selected admins receive user messages.
+    - If no recipients are selected, all admins receive user messages.
 - **User Support**:
     - Private messages from users are sent only to admins selected in the support routing menu.
     - Each notification shows the sender's name, username (or `-` when unavailable), and Telegram ID.
